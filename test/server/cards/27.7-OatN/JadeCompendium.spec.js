@@ -67,7 +67,7 @@ describe('Jade Compendium', function () {
             this.player1.clickCard(this.houseMaester);
             this.player1.clickPrompt('Done');
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 

@@ -1,3 +1,5 @@
+import { normaliseDescription } from '../../shared/problemReportLimits.js';
+
 /**
  * The commands a client is allowed to send to a game. The game server only dispatches
  * messages to methods defined on this class, so anything added here is callable by any
@@ -24,12 +26,8 @@ class GameCommands {
         );
     }
 
-    cardClicked(playerName, cardId) {
-        return this.game.cardClicked(playerName, cardId);
-    }
-
-    cardSizeChange(playerName, value) {
-        return this.game.cardSizeChange(playerName, value);
+    cardClicked(playerName, cardId, promptId) {
+        return this.game.cardClicked(playerName, cardId, promptId);
     }
 
     changeStat(playerName, stat, value) {
@@ -48,16 +46,32 @@ class GameCommands {
         return this.game.concede(playerName);
     }
 
-    reportProblem(playerName) {
+    describeProblem(playerName, description) {
         if (!this.game.getPlayerByName(playerName)) {
             return;
         }
 
-        return this.game.getProblemReport(playerName);
+        return { reporter: playerName, description: normaliseDescription(description) };
     }
 
-    drop(playerName, cardId, source, target) {
-        return this.game.drop(playerName, cardId, source, target);
+    cancelProblemReport(playerName) {
+        if (!this.game.getPlayerByName(playerName)) {
+            return;
+        }
+
+        return { reporter: playerName };
+    }
+
+    reportProblem(playerName, description) {
+        if (!this.game.getPlayerByName(playerName)) {
+            return;
+        }
+
+        return this.game.getProblemReport(playerName, 'report', description);
+    }
+
+    drop(playerName, cardId, source, target, parentId, promptId) {
+        return this.game.drop(playerName, cardId, source, target, parentId, promptId);
     }
 
     menuButton(playerName, arg, method, promptId) {

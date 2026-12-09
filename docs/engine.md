@@ -45,6 +45,22 @@ it touched, the ability being resolved and the last three abilities initiated
 corrections (`changeStat`, `/power`, `/token`) are plain corrections and raise no game events, so
 fixing a mistake doesn't trigger reactions.
 
+## Clocks
+
+The time limit and each player's chess clock are a [Clock](../server/game/Clock.js). A clock runs
+while it is enabled (from the end of setup until the game or its player is out), active (for a
+chess clock, while its player is being waited on) and not paused. A chess clock's delay starts
+again each time it becomes active, so each new prompt gives a new one.
+
+- A clock sends when it last started and what was left then, in milliseconds. The server and the
+  client work out what is left now with the same function ([clock.js](../shared/clock.js)).
+- The game node's answer to a ping is its time, which the client uses to correct for its device's
+  clock ([clockSync.js](../client/clockSync.js)). Only the server decides that time has run out.
+- A clock running out goes through `game.resolveClockExpiry`, which catches errors, carries on with
+  the game and sends the new state. Reading the state never changes a clock.
+- `game.stopClocks` stops every clock for good, even if setup finishes later. It runs when the game ends, won or not, and when the game
+  node removes the game.
+
 ## Events
 
 Every state change is a `GameAction` ([GameActions](../server/game/GameActions)) that raises an
@@ -61,6 +77,10 @@ An event window ([eventwindow.js](../server/game/gamesteps/eventwindow.js),
 4. When Revealed abilities;
 5. forced reactions, then reactions.
 
+If a card leaves play some other way while an event that affects it is still in its interrupt
+windows (killed as a cost while The Stranger is killing it, say), nothing more can interrupt that
+event for that card, and its handler does nothing.
+
 An interrupt that says "would" declares `would: true`; the engine does not read card text for it.
 [wouldInterrupts.spec.js](../test/server/tools/wouldInterrupts.spec.js) checks each declaration
 against the card text.
@@ -69,7 +89,9 @@ Simultaneous changes are one event (`SimultaneousEvents`, `AtomicEvent`), so the
 reactions share windows:
 
 - When a card leaves play, its attachments and duplicates are removed in the same event and can't
-  be saved (Rules Reference: Leaves Play).
+  be saved (Rules Reference: Leaves Play). One that leaves play in the same event as its parent
+  goes where that event sends it, not back to hand (`Game.openInterruptWindowForAttachedEvents`;
+  The Doom of Valyria FAQ).
 - When several cards are discarded or killed together, their owner chooses the order they enter
   the discard pile or dead pile, even when another player controls one of them. Cards placed on a
   deck or into shadows are ordered by the player who places them.
@@ -91,7 +113,9 @@ parameters. Add an entry when you add or change an event.
 Some low-level operations stay below the action boundary: `placeCardInPile`, `moveTo`, property
 setters, setup consolidation and title-pool helpers are used inside action handlers and must not
 queue actions of their own. Deck construction, snapshots, ability counters and prompt selections
-are bookkeeping. `Player.moveCard` is only used by manual commands and drag and drop.
+are bookkeeping. `Player.moveCard` is only used by manual commands and drag and drop. Dropping a plot from the plot deck or the used
+plots on the used plots pile does not move it: the player is asked whether to move it to the used
+plots or reveal it now (the normal reveal, including when revealed abilities), or to cancel.
 
 ## Abilities
 
@@ -112,6 +136,10 @@ chooses targets, then raises `onCardAbilityInitiated`, which is where cancels in
   "any number" is this path, not a cancel.
 - **Prevented costs.** A cost prevented partway through ends initiation once every payable cost
   is paid. The card is not played and the limit does not increment (Rules Reference: Costs).
+- **Gold costs together.** Costs are paid simultaneously, so an ability with more than one gold
+  cost (an event's reduced cost plus "give 1 gold", say) is offered only when the player can spend
+  their total. Gold costs report their amount with `getGoldAmount` (`BaseAbility.canPayTotalGold`;
+  Growing Influence FAQ).
 - **Game state check.** An ability whose effect could not change the game state is not offered.
 - **Limits** are counted per player (Rules Reference: Limits and Maxima). A use recorded without a
   player counts for everyone.
@@ -170,7 +198,13 @@ Text without a trigger has its own constructs:
   facedown and during setup, and cannot be cancelled.
 - **Terminal conditions** are burn and state checks. A save that could not remedy the condition
   is refused up front (FAQ 3.1): a burn kill can't be saved by a duplicate or Bodyguard. Risen from
-  the Sea is offered when its +1 STR would take the character above 0.
+  the Sea is offered when its +1 STR would take the character above 0, and Blood Magic Ritual when
+  the blank would (`getStrengthIfTextBoxBlank`, which leaves out the same effects a blank turns
+  off; it does not foresee other cards' effects that depend on the character's text).
+- **Burn** is enforced by `StateChecks.checkBurn` when a burning character's STR changes or a
+  challenge ends. A character is removed once each time it reaches 0 STR: it is not removed again
+  until it has been above 0 STR or lost the burn, so a save that remedied the condition stops
+  later removals tied to it (FAQ 3.1), and a character that cannot be killed stays at 0 STR.
 
 ## Challenges
 
@@ -202,12 +236,19 @@ Text without a trigger has its own constructs:
   returns it to hand, and placing a card only checks it fits the setup gold and the Limited count
   of what is already placed. The gold stat shows the player what will be left, and shows
   opponents 0. Done is refused while the cards cost more than the setup gold or an attachment has no eligible card of that player's to attach to (Rules Reference: Setup), unless
-  manual mode is on.
+  manual mode is on. Setup cards keep their printed values while facedown, so restrictions
+  such as printed STR are checked against them.
 - Only setup placements enter play facedown. Outside setup, a facedown card in play has no title,
   traits or faction of its own, only what the effect that placed it grants (Rules Reference:
   Facedown Cards); uniqueness checks for the card being played use its printed title. A facedown
-  card ignores its printed attachment restrictions only while it is facedown in play.
+  card ignores its printed attachment restrictions only while it is facedown in play. A card
+  attached facedown from out of play (Valyrian's Crew, Dothraki Handmaiden) enters play; marshaling
+  it later does not, as it is already in play. Cost reducers match a facedown card marshaled or
+  played as if it were in hand by its printed attributes.
 - Round 1 still chooses a first player: the plot phase clears the setup choice.
+- The game state carries the latest initiative comparison as `initiative` (`RevealPlots.determineWinner`): its round,
+  the winner, each player's total initiative and power as compared, whether initiative and power tied, and who chose
+  when a card let a player choose. The board's plot overlay shows it.
 - Plot selection follows advance-information dependencies (the Bloodraven FAQ). Independent players
   choose together, a player who can see another's plot waits for it, the first player breaks
   cycles, and confirmed choices can't change.
@@ -217,6 +258,9 @@ Text without a trigger has its own constructs:
   as the last non-Scheme plot is revealed.
 - Duplicates are in play. A card placed as a duplicate from play (Alayne Stone) does not leave
   play and keeps its power and tokens.
+- Whether a unique card put into play enters as a duplicate is checked again as it enters. When two
+  copies are put into play at once (two Missandeis discarded together), the second becomes a
+  duplicate on the first (Rules Reference: Unique Cards).
 
 ## Windows and hidden information
 
@@ -236,11 +280,20 @@ cancel such as The Hand's Judgment.
   have interrupts" and "Hide whether I have reactions" turn the fake waits off for interrupt or
   reaction windows; with one off, opponents can tell when that player really holds that kind of
   response. There is no cancel timer.
+- An attachment waiting for its target to be chosen stays in its location (usually the hand), but
+  everyone can see it and its summary has `beingAttached` set while the prompt is open
+  ([attachmentprompt.js](../server/game/gamesteps/attachmentprompt.js)). The client uses it to show
+  the card on the board while the target is chosen. It is not a location, so no rule that looks at
+  where the card is changes.
 - A choice made before anything is initiated (confirming a card action, choosing how to play a
   card, choosing attackers) leaves the opponent's prompt as it was, so it doesn't reveal which card
   or challenge is being considered
   ([menuprompt.js](../server/game/gamesteps/menuprompt.js) `beforeInitiation`, and the attacker
-  prompt in [challengeflow.js](../server/game/gamesteps/challenge/challengeflow.js)).
+  prompt in [challengeflow.js](../server/game/gamesteps/challenge/challengeflow.js)). While a
+  player confirms a card action that chooses targets, the cards it could choose are highlighted for
+  that player only, limited to cards they can see, so they know what it can affect before paying
+  its costs (`previewCards`, filled by `Game.getTargetPreview`). Actions whose choices depend on an
+  earlier choice, such as an opponent, show no preview.
 - "Don't ask again this phase" is offered whenever a window involves a card the player could hold
   in a hidden zone. Until the next phase they get no fake waits but are still asked whenever they
   hold a response, so their opponents can tell when they do. Players accept that in exchange for
@@ -257,12 +310,16 @@ cancel such as The Hand's Judgment.
   active player marshals on their turn; players who stop at the marshaling window are offered an
   action in player order, and the window closes only after every player passes in a row (Appendix
   I, 3.2).
-- **Before each challenge** is an action window
-  ([ChallengeActionWindow.js](../server/game/gamesteps/challenge/ChallengeActionWindow.js)), and it
-  is over before the challenge is chosen. Every other player who stops at the window has their turn
-  first, in player order. The active player's turn comes last and is choosing a challenge type, or
-  Done, which closes the window; they can take actions while choosing, and each action gives the
-  others who stop at the window another turn before they choose.
+- **Before each challenge** (Appendix I, between 4.1 and 4.2): when any player stops at the window,
+  it is an ordinary action window. The first player has the first opportunity, turns go round in
+  player order, and it closes when every player passes in a row. The active player then chooses a
+  challenge type or Done
+  ([ChallengeChoicePrompt.js](../server/game/gamesteps/challenge/ChallengeChoicePrompt.js)) and
+  cannot take actions while choosing. When nobody stops at the window, it is skipped and the active
+  player can take actions while choosing instead; the other players gave up their opportunity by
+  not stopping at it. That only holds while nobody has been offered the window: going back to the
+  choice after an abandoned challenge keeps it closed if it was opened, and a player who turns the
+  window on while the choice is being made closes it.
 - The "action outside a window" and "action during another player's turn" warnings can only appear
   in manual mode.
 
@@ -282,13 +339,37 @@ resolved and the costs paid. Abilities add structured entries to `game.logEntrie
 (`{ type, player, source, targets, results }`), and messages and alerts keep a structured template
 and argument snapshot beside the rendered text.
 
+A card's `selected` state in the client view is per player (`PlayerPromptState.getCardSelectionState`).
+Plot selection marks the plot itself (`card.selected`), so that mark is only sent to the plot's
+owner: the chosen plot stays hidden from the opponent until it is revealed.
+
 ## Problem reports and scenarios
 
-`/cancel-prompt` and "report a problem" save a JSON snapshot (cards, zones, phase, log, challenge,
-pipeline) in PostgreSQL for 30 days. The scenario runner rebuilds the board, the phase, the
-challenges already made that phase, and a challenge in progress from the action window after
-attackers or defenders were declared, from a report ID or a spec
+A problem report is for working out what went wrong. Report Problem snapshots the game as soon as
+it is clicked, and the game node holds that snapshot until the player describes the problem; the
+report is only saved with a description, and cancelling discards it. `/cancel-prompt` saves one
+without a description before clearing the prompt. Reports are kept in PostgreSQL for 30 days. The snapshot
+([ProblemReport.js](../server/game/ProblemReport.js)) holds:
+
+- the description, reporter, how it was made and the game node's version;
+- the round, phase, open action window, whose challenge turn it is and who has finished, and the
+  challenge in progress;
+- each player's open prompt (titles, buttons, selectable cards) and the settings that change what
+  they are offered (action window stops, hidden interrupts and reactions, paused response waits);
+- any ability still resolving (its player, source, ability, triggering event and targets), and the
+  recent ability log;
+- every card's zone and state (kneeling, blank, participating, STR, icons, traits, keywords,
+  tokens);
+- every effect in the effect engine, persistent and lasting (its type such as `immuneTo`, source,
+  duration, whether it is active or conditional, and the cards or players it applies to), and the
+  delayed effects still waiting to trigger;
+- the last 300 game log messages, chat included, and the pipeline.
+
+Admin > Problem Reports (the Problem Report Manager permission) lists reports with their
+descriptions; clicking one shows its details and offers the JSON. The scenario runner can also
+rebuild a report's board for a closer look, from a report ID, a downloaded report file or a spec
 (`SCENARIO=<spec>#<test>`, see [testing-cards.md](testing-cards.md#playing-a-test-in-the-real-client)).
+It cannot restore open prompts.
 
 ## Decisions
 
@@ -296,8 +377,10 @@ Rules readings and design choices that stand until changed:
 
 - Outside manual mode an ability can't be cancelled once it is resolving (Rules Reference:
   Initiating Abilities). Prompts before that point (confirming a card action, choosing how to
-  play a card, choosing cost cards) keep Cancel; target, player and choice prompts during resolution
-  don't. A choice is still declinable when the text says "may": keyword targets (stealth,
+  play a card, choosing cost cards, choosing X) keep Cancel; target, player and choice prompts
+  during resolution don't. A cost card prompt shows Cancel while cards are selected, and Done with
+  nothing selected cancels it too. Choosing how much gold to take from each source (such as The
+  Iron Bank) happens while costs are paid, so it has no Cancel. A choice is still declinable when the text says "may": keyword targets (stealth,
   intimidate, assault) are `declinable`, and a `GameActions.choose` with a `cancelMessage` keeps its
   skip button.
 - Fake waits cover every prompted window (cancels, interrupts, reactions) and last a random 3 to 5
@@ -328,6 +411,10 @@ Rules readings and design choices that stand until changed:
   FAQ entry).
 - Marshaling a duplicate uses up a reducer for the next card you marshal (Hizdahr zo Loraq, Queen
   of Meereen), but not one for the next character or other restricted card (rules team ruling).
+- No restriction on marshaling or putting cards into play stops marshaling a duplicate, including
+  ones that name a card or its copies (Varys, The Iron Throne, Tris Botley, Harren the Black). The
+  current FAQ (1.2, and the Kingswood Ambush entry) replaces the older card rulings that said
+  otherwise (Marching Orders, City Blockade, Strained Reserves, Tris Botley, Varys, Harren).
 - Ask before implementing a rules reading that is not already decided.
 
 ## Open work
@@ -335,7 +422,15 @@ Rules readings and design choices that stand until changed:
 - There is no prompt for the infinite-loop shortcut (naming a number of repetitions).
 - Logs are translation-ready but there are no locale catalogs or translating renderer.
 - A problem report cannot restore an arbitrary open prompt.
+- A save that remedies burn by giving the character power (Jory Cassel with a Winter plot, on a
+  character whose STR counts its power) is not offered: the engine cannot preview STR with extra
+  power without side effects.
 - Open ruling: whether The White Shadows' effects apply to Craster.
+- A single `target` is filtered by the ability's `gameAction` (`buildTargets` in
+  [baseability.js](../server/game/baseability.js)), and that check can read hidden zones. When
+  the action only affects cards in a hand or deck, whether the ability is offered reveals what is
+  there. Cards avoid it by making the action depend on public state, such as revealing the hand
+  first (Nighttime Marauders).
 
 ## Pitfalls
 
@@ -345,8 +440,7 @@ Rules readings and design choices that stand until changed:
 - `context.opponent` is not a getter. A target snapshot is skipped when any choosing player is
   missing.
 - `ActionWindow.skipCondition` skips everyone when nobody stops at the window;
-  `MarshalingActionWindow` and `ChallengeActionWindow` override it per player, so the active player
-  always has their turn.
+  `MarshalingActionWindow` overrides it per player, so the active player always has their turn.
 - Timing is checked before `cannotTrigger`, `cost` and `noEffect`, so a spec asserting one of those
   reasons must wait until it is that player's turn.
 - Pile-order prompts keep `canCancel`: Done with nothing selected uses the default order.

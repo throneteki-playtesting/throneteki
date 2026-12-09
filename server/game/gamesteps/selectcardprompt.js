@@ -44,6 +44,11 @@ import CardSelector from '../CardSelector.js';
  *                      cancel.
  * cancelsWhenEmpty   - when true, Done with nothing selected cancels rather than
  *                      choosing nothing, so the button reads Cancel then.
+ * cancelButton       - when true, a Cancel button is shown while cards are
+ *                      selected, so the prompt can be cancelled part way through.
+ * emptyDoneButton    - properties that replace the done button's while nothing is
+ *                      selected, such as a different text, or a function that
+ *                      returns them.
  * source             - what is at the origin of the user prompt, usually a card;
  *                      used to provide a default waitingPromptTitle, if missing
  * gameAction         - a string representing the game action to be checked on
@@ -139,6 +144,8 @@ class SelectCardPrompt extends UiPrompt {
         return {
             selectCard: true,
             selectOrder: this.properties.ordered,
+            selectToggle: this.selectionToggle(),
+            selectFiresOnClick: this.selector.automaticFireOnSelect(),
             menuTitle:
                 this.activePromptTitleFunc(this.context) ||
                 this.selector.defaultActivePromptTitle(),
@@ -148,14 +155,29 @@ class SelectCardPrompt extends UiPrompt {
         };
     }
 
+    selectionToggle() {
+        const restricted =
+            this.onlyMustSelectMayBeChosen ||
+            (this.cannotUnselectMustSelect && this.mustSelect.length > 0);
+        return this.selector.automaticFireOnSelect() || restricted
+            ? undefined
+            : this.selector.selectionToggle();
+    }
+
     getButtons() {
         if (this.properties.hideDoneButton) {
             return this.properties.additionalButtons;
         }
 
-        return this.properties.doneButtonFirst
+        const buttons = this.properties.doneButtonFirst
             ? [this.getDoneButton(), ...this.properties.additionalButtons]
             : this.properties.additionalButtons.concat([this.getDoneButton()]);
+
+        if (this.properties.cancelButton && this.selectedCards.length > 0 && this.canCancel()) {
+            buttons.push({ text: 'Cancel', arg: 'cancel', cancel: true });
+        }
+
+        return buttons;
     }
 
     canCancel() {
@@ -169,11 +191,15 @@ class SelectCardPrompt extends UiPrompt {
                 this.numPlayers,
                 this.context
             );
-            return {
+            const button = {
                 text: this.properties.doneButtonText || 'Done',
                 arg: 'done',
+                done: true,
                 disabled: !hasEnough && (this.selectedCards.length > 0 || !this.canCancel())
             };
+            return this.selectedCards.length === 0
+                ? { ...button, ...this.getEmptyDoneButton() }
+                : button;
         }
 
         return {
@@ -182,6 +208,11 @@ class SelectCardPrompt extends UiPrompt {
             cancel: true,
             disabled: !this.canCancel()
         };
+    }
+
+    getEmptyDoneButton() {
+        const emptyDoneButton = this.properties.emptyDoneButton;
+        return typeof emptyDoneButton === 'function' ? emptyDoneButton() : emptyDoneButton;
     }
 
     waitingPrompt() {
@@ -298,6 +329,14 @@ class SelectCardPrompt extends UiPrompt {
     onMenuCommand(player, arg) {
         if (player !== this.choosingPlayer) {
             return false;
+        }
+
+        if (arg === 'cancel' && this.properties.cancelButton) {
+            if (this.selectedCards.length > 0 && this.canCancel()) {
+                this.properties.onCancel(player);
+                this.complete();
+            }
+            return;
         }
 
         if (arg !== 'done') {

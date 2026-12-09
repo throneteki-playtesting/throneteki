@@ -463,7 +463,10 @@ class ChatCommands {
     }
 
     cancelPrompt(player) {
-        this.game.emit('problemReportRequested', this.game.getProblemReport(player.name));
+        this.game.emit(
+            'problemReportRequested',
+            this.game.getProblemReport(player.name, 'cancel-prompt')
+        );
         this.game.addAlert(
             'danger',
             '{0} uses the /cancel-prompt to skip the current step.',
@@ -827,9 +830,7 @@ class ChatCommands {
 
     addChessClockTime(player, args) {
         var numberOfSeconds = this.getNumberOrDefault(args[1], 0);
-        if (player) {
-            player.addSecondsToClock(numberOfSeconds);
-
+        if (player?.addSecondsToClock(numberOfSeconds)) {
             this.game.addAlert(
                 'danger',
                 '{0} has added {1} seconds to his/her chess clock',

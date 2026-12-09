@@ -89,14 +89,25 @@ When a run fails, read the full output rather than piping it through `grep` or `
 
 ## Modifying existing specs
 
-Never change an existing spec unless asked. Specs describe the expected behaviour, and changing
-them can hide bugs. If a spec looks wrong against the card text or the Rules Reference, explain why
-and ask before changing it.
+Adding test cases to an existing spec is fine, and encouraged when it covers a gap. Never change or
+remove an existing test case unless asked. Specs describe the expected behaviour, and changing them
+can hide bugs. If a test looks wrong against the card text or the Rules Reference, explain why and
+ask before changing it.
 
 The exception is an assertion that contradicts text you can quote from the card, the Rules
-Reference or a ThronesDB FAQ entry. Correct only that assertion, quote the text in the commit message, and point the change
-out to the user. A reading of the rules, a ruling you can't cite, or engine behaviour that would be
-easier to test is not enough.
+Reference or a ThronesDB FAQ entry. Correct only that assertion, quote the text in the commit
+message, and point the change out to the user. A reading of the rules, a ruling you can't cite, or
+engine behaviour that would be easier to test is not enough.
+
+Before using the exception:
+
+- Check the card's ThronesDB FAQ. An existing, passing spec is more often right than a fresh
+  reading of the text, so the FAQ has to back the change, or the text has to have only one
+  reasonable reading.
+- If your reading would leave part of the card's text doing nothing (a card gaining an icon or
+  keyword it already has, say), the reading is almost certainly wrong.
+- If it's still unclear, ask the user about the reading as its own question, before fixing
+  anything. Don't present a reading as a confirmed bug and then ask whether to fix it.
 
 ## Engine changes
 

@@ -29,7 +29,7 @@ describe('Ancient Traditions', function () {
             }
             this.player2.clickPrompt('Done');
             this.skipActionWindow();
-            this.player1.clickPrompt('Done');
+            this.player1.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 
@@ -69,7 +69,7 @@ describe('Ancient Traditions', function () {
             }
             this.player2.clickPrompt('Done');
             this.skipActionWindow();
-            this.player1.clickPrompt('Done');
+            this.player1.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 

@@ -7,12 +7,12 @@ class SeptaMordane extends DrawCard {
     // - Arya Stark, she gains an [intrigue] icon and "immune to opponents' plot effects."
     setupCardAbilities(ability) {
         this.persistentEffect({
-            match: (card) => card.name === 'Sansa Stark',
+            match: (card) => isCharacterNamed(card, 'Sansa Stark'),
             effect: [ability.effects.modifyStrength(2), ability.effects.addKeyword('Renown')]
         });
 
         this.persistentEffect({
-            match: (card) => card.name === 'Arya Stark',
+            match: (card) => isCharacterNamed(card, 'Arya Stark'),
             effect: [
                 ability.effects.addIcon('intrigue'),
                 ability.effects.immuneTo(
@@ -22,6 +22,10 @@ class SeptaMordane extends DrawCard {
             ]
         });
     }
+}
+
+function isCharacterNamed(card, name) {
+    return card.name === name && card.getType() === 'character';
 }
 
 SeptaMordane.code = '02101';

@@ -16,7 +16,18 @@ const TagTypes = {
     User: 'User',
     BanList: 'BanList',
     AbuseBlock: 'AbuseBlock',
-    DraftCube: 'DraftCube'
+    ProblemReport: 'ProblemReport',
+    Banner: 'Banner',
+    ThronesDbStatus: 'ThronesDbStatus',
+    ThronesDbDecks: 'ThronesDbDecks'
+};
+
+const refreshThronesDbStatusOnError = async (_arg, { dispatch, queryFulfilled }) => {
+    try {
+        await queryFulfilled;
+    } catch {
+        dispatch(apiSlice.util.invalidateTags([TagTypes.ThronesDbStatus]));
+    }
 };
 
 const baseQuery = fetchBaseQuery({
@@ -90,7 +101,11 @@ const baseQueryWithReauth = async (args, api, extraOptions) => {
         };
     }
 
-    if (api.endpoint === 'getDecks' || api.endpoint === 'getAllNews') {
+    if (
+        api.endpoint === 'getDecks' ||
+        api.endpoint === 'getAllNews' ||
+        api.endpoint === 'getProblemReports'
+    ) {
         return result;
     }
 
@@ -270,6 +285,20 @@ export const apiSlice = createApi({
                 method: 'POST'
             })
         }),
+        uploadBackground: builder.mutation({
+            query: ({ username, image }) => ({
+                url: `/account/${username}/background`,
+                method: 'PUT',
+                body: image,
+                headers: { 'content-type': image.type }
+            })
+        }),
+        removeBackground: builder.mutation({
+            query: (username) => ({
+                url: `/account/${username}/background`,
+                method: 'DELETE'
+            })
+        }),
         unlinkPatreon: builder.mutation({
             query: () => ({
                 url: '/account/unlinkPatreon',
@@ -321,10 +350,7 @@ export const apiSlice = createApi({
         }),
         getUser: builder.query({
             query: (username) => `/user/${username}`,
-            providesTags: (result = { data: [] }) => [
-                TagTypes.User,
-                ...(result.data || []).map(({ id }) => ({ type: TagTypes.User, id }))
-            ]
+            providesTags: (_result, _error, username) => [{ type: TagTypes.User, id: username }]
         }),
         getUserAbuseProfile: builder.query({
             query: (username) => `/user/${username}/abuse-profile`,
@@ -336,7 +362,7 @@ export const apiSlice = createApi({
                 method: 'PUT',
                 body: user
             }),
-            invalidatesTags: (result, error, arg) => [{ type: TagTypes.User, id: arg.id }]
+            invalidatesTags: (_result, _error, arg) => [{ type: TagTypes.User, id: arg.username }]
         }),
         restrictUser: builder.mutation({
             query: ({ username, days = 7, reason }) => ({
@@ -395,6 +421,45 @@ export const apiSlice = createApi({
             }),
             invalidatesTags: [TagTypes.News]
         }),
+        getBanners: builder.query({
+            query: () => '/banners',
+            providesTags: [TagTypes.Banner]
+        }),
+        getAllBanners: builder.query({
+            query: () => '/banners/all',
+            providesTags: [TagTypes.Banner]
+        }),
+        // Saving a banner can take two requests, so the editor refreshes the banners itself with
+        // bannersChanged once both have finished
+        addBanner: builder.mutation({
+            query: (banner) => ({
+                url: '/banners',
+                method: 'POST',
+                body: banner
+            })
+        }),
+        saveBanner: builder.mutation({
+            query: ({ id, banner }) => ({
+                url: `/banners/${id}`,
+                method: 'PUT',
+                body: banner
+            })
+        }),
+        deleteBanner: builder.mutation({
+            query: (id) => ({
+                url: `/banners/${id}`,
+                method: 'DELETE'
+            }),
+            invalidatesTags: [TagTypes.Banner]
+        }),
+        uploadBannerImage: builder.mutation({
+            query: ({ id, image }) => ({
+                url: `/banners/${id}/image`,
+                method: 'PUT',
+                body: image,
+                headers: { 'content-type': image.type }
+            })
+        }),
         getBanList: builder.query({
             query: () => '/banlist',
             providesTags: (result = { data: [] }) => [
@@ -416,6 +481,30 @@ export const apiSlice = createApi({
                 method: 'DELETE'
             }),
             invalidatesTags: [TagTypes.BanList]
+        }),
+        getProblemReports: builder.query({
+            query: (loadOptions) => ({
+                url: '/problem-reports',
+                params: {
+                    pageSize: loadOptions.pageSize,
+                    pageNumber: loadOptions.pageIndex,
+                    sorting: loadOptions.sorting,
+                    filters: loadOptions.columnFilters
+                }
+            }),
+            providesTags: [TagTypes.ProblemReport]
+        }),
+        getProblemReport: builder.query({
+            query: (id) => `/problem-reports/${id}`,
+            keepUnusedDataFor: 0
+        }),
+        deleteProblemReports: builder.mutation({
+            query: (ids) => ({
+                url: '/problem-reports',
+                method: 'DELETE',
+                body: { ids }
+            }),
+            invalidatesTags: [TagTypes.ProblemReport]
         }),
         getAbuseBlocks: builder.query({
             query: () => '/abuse-blocks',
@@ -504,6 +593,44 @@ export const apiSlice = createApi({
                 body: { code }
             })
         }),
+        getThronesDbStatus: builder.query({
+            query: () => '/thronesdb/status',
+            providesTags: [TagTypes.ThronesDbStatus]
+        }),
+        getThronesDbAuthorizeUrl: builder.mutation({
+            query: (state) => ({ url: '/thronesdb/authorize-url', params: { state } })
+        }),
+        linkThronesDb: builder.mutation({
+            query: (code) => ({
+                url: '/thronesdb/link',
+                method: 'POST',
+                body: { code }
+            }),
+            invalidatesTags: [TagTypes.ThronesDbStatus, TagTypes.ThronesDbDecks]
+        }),
+        unlinkThronesDb: builder.mutation({
+            query: () => ({ url: '/thronesdb/unlink', method: 'POST' }),
+            invalidatesTags: [TagTypes.ThronesDbStatus, TagTypes.ThronesDbDecks]
+        }),
+        getThronesDbDecks: builder.query({
+            query: () => '/thronesdb/decks',
+            providesTags: [TagTypes.ThronesDbDecks],
+            onQueryStarted: refreshThronesDbStatusOnError
+        }),
+        importThronesDbDecks: builder.mutation({
+            query: (deckIds) => ({
+                url: '/thronesdb/decks',
+                method: 'POST',
+                body: { deckIds }
+            }),
+            invalidatesTags: [TagTypes.ThronesDbDecks, TagTypes.Deck],
+            onQueryStarted: refreshThronesDbStatusOnError
+        }),
+        syncThronesDbDecks: builder.mutation({
+            query: () => ({ url: '/thronesdb/sync', method: 'POST' }),
+            invalidatesTags: [TagTypes.ThronesDbDecks, TagTypes.Deck],
+            onQueryStarted: refreshThronesDbStatusOnError
+        }),
         getMonthlyStats: builder.query({
             query: (month) => ({ url: '/stats/monthly', params: { month } }),
             keepUnusedDataFor: 300
@@ -527,6 +654,8 @@ export const apiSlice = createApi({
     })
 });
 
+export const bannersChanged = () => apiSlice.util.invalidateTags([TagTypes.Banner]);
+
 export const {
     useGetNewsQuery,
     useGetAllNewsQuery,
@@ -545,7 +674,16 @@ export const {
     useToggleDeckFavouriteMutation,
     useSaveProfileMutation,
     useUpdateAvatarMutation,
+    useUploadBackgroundMutation,
+    useRemoveBackgroundMutation,
     useUnlinkPatreonMutation,
+    useGetThronesDbStatusQuery,
+    useGetThronesDbAuthorizeUrlMutation,
+    useLinkThronesDbMutation,
+    useUnlinkThronesDbMutation,
+    useGetThronesDbDecksQuery,
+    useImportThronesDbDecksMutation,
+    useSyncThronesDbDecksMutation,
     useGetUserSessionsQuery,
     useRemoveSessionMutation,
     useGetBlockListQuery,
@@ -561,9 +699,18 @@ export const {
     useAddNewsMutation,
     useDeleteNewsMutation,
     useSaveNewsMutation,
+    useGetBannersQuery,
+    useGetAllBannersQuery,
+    useAddBannerMutation,
+    useSaveBannerMutation,
+    useDeleteBannerMutation,
+    useUploadBannerImageMutation,
     useGetBanListQuery,
     useAddBanListEntryMutation,
     useRemoveBanListEntryMutation,
+    useGetProblemReportsQuery,
+    useGetProblemReportQuery,
+    useDeleteProblemReportsMutation,
     useGetAbuseBlocksQuery,
     useAddAbuseBlockMutation,
     useRemoveAbuseBlockMutation,

@@ -16,6 +16,7 @@ import ConfigService from '../services/ConfigService.js';
 import TextHelper from '../game/TextHelper.js';
 import HealthServer from './healthserver.js';
 import { checkSecrets } from '../configCheck.js';
+import { appendDelta, diffGameState, snapshotGameState } from '../../shared/gameStateDiff.js';
 
 if (config.sentryDsn) {
     Sentry.init({
@@ -30,6 +31,9 @@ class GameServer {
         this.configService = new ConfigService();
         checkSecrets(this.configService, ['secret']);
         this.games = {};
+        this.pendingProblemReports = new WeakMap();
+        this.sentStates = new WeakMap();
+        this.handledMessages = new WeakMap();
 
         this.protocol = 'https';
 
@@ -170,15 +174,21 @@ class GameServer {
         }
     }
 
+    removeGame(game) {
+        game.stopClocks();
+        delete this.games[game.id];
+    }
+
     closeGame(game) {
         for (let player of Object.values(game.getPlayersAndSpectators())) {
             if (player.socket) {
                 player.socket.tIsClosing = true;
+                player.socket.send('cleargamestate');
                 player.socket.disconnect();
             }
         }
 
-        delete this.games[game.id];
+        this.removeGame(game);
         this.gameSocket.send('GAMECLOSED', { game: game.id });
     }
 
@@ -240,14 +250,67 @@ class GameServer {
         });
     }
 
-    sendGameState(game) {
-        _.each(game.getPlayersAndSpectators(), (player) => {
-            if (player.left || game.isDisconnected(player) || !player.socket) {
-                return;
+    sendGameState(game, onlyFor) {
+        let sentStates = this.sentStates.get(game);
+        if (!sentStates) {
+            sentStates = new Map();
+            this.sentStates.set(game, sentStates);
+        }
+
+        const players = game.getPlayersAndSpectators();
+        for (const name of sentStates.keys()) {
+            const player = players[name];
+            if (!player || player.left || game.isDisconnected(player) || !player.socket) {
+                sentStates.delete(name);
+            }
+        }
+
+        for (const player of Object.values(players)) {
+            if (
+                player.left ||
+                game.isDisconnected(player) ||
+                !player.socket ||
+                (onlyFor && player.name !== onlyFor)
+            ) {
+                continue;
             }
 
-            player.socket.send('gamestate', game.getState(player.name));
-        });
+            const board = game.getState(player.name);
+            delete board.messages;
+            board.handledMessages = this.handledMessages.get(player.socket) ?? 0;
+            const state = snapshotGameState(board);
+            const messages = game.gameChat.messages;
+            const sent = sentStates.get(player.name);
+
+            if (
+                sent?.socket === player.socket &&
+                sent.messages === messages &&
+                messages.length >= sent.messageCount
+            ) {
+                const delta = diffGameState(sent.state, state) ?? {};
+                if (messages.length > sent.messageCount) {
+                    delta.messages = appendDelta(
+                        sent.messageCount,
+                        snapshotGameState(game.gameChat.getMessagesForClient(sent.messageCount))
+                    );
+                }
+                if (Object.keys(delta).length > 0) {
+                    player.socket.send('gamestatediff', delta);
+                }
+            } else {
+                player.socket.send('gamestate', {
+                    ...state,
+                    messages: snapshotGameState(game.gameChat.getMessagesForClient())
+                });
+            }
+
+            sentStates.set(player.name, {
+                socket: player.socket,
+                state,
+                messages,
+                messageCount: messages.length
+            });
+        }
     }
 
     handshake(socket, next) {
@@ -283,7 +346,7 @@ class GameServer {
             player.left = true; // So they don't get game state sent after the /rematch command is issued
         }
 
-        delete this.games[game.id];
+        this.removeGame(game);
     }
 
     onStartGame(pendingGame) {
@@ -344,7 +407,7 @@ class GameServer {
         game.failedConnect(username);
 
         if (game.isEmpty()) {
-            delete this.games[game.id];
+            this.removeGame(game);
 
             this.gameSocket.send('GAMECLOSED', { game: game.id });
         }
@@ -359,11 +422,15 @@ class GameServer {
         }
 
         for (let player of Object.values(game.getPlayersAndSpectators())) {
+            if (!player.socket) {
+                continue;
+            }
+
             player.socket.send('cleargamestate');
             player.socket.leaveChannel(game.id);
         }
 
-        delete this.games[gameId];
+        this.removeGame(game);
         this.gameSocket.send('GAMECLOSED', { game: game.id });
     }
 
@@ -382,12 +449,13 @@ class GameServer {
         }
 
         ioSocket.on('ping', (cb) => {
-            if (typeof cb === 'function') cb();
+            if (typeof cb === 'function') cb(Date.now());
         });
 
         var game = this.findGameForUser(ioSocket.request.user.username);
         if (!game) {
             logger.info('No game for %s, disconnecting', ioSocket.request.user.username);
+            ioSocket.emit('cleargamestate');
             ioSocket.disconnect();
             return;
         }
@@ -418,6 +486,7 @@ class GameServer {
         this.sendGameState(game);
 
         socket.registerEvent('game', this.onGameMessage.bind(this));
+        socket.registerEvent('resync', this.onResync.bind(this));
         socket.on('disconnect', this.onSocketDisconnected.bind(this));
     }
 
@@ -440,7 +509,7 @@ class GameServer {
 
         if (!socket.tIsClosing) {
             if (game.isEmpty()) {
-                delete this.games[game.id];
+                this.removeGame(game);
 
                 this.gameSocket.send('GAMECLOSED', { game: game.id });
             } else if (isSpectator) {
@@ -478,19 +547,33 @@ class GameServer {
         socket.leaveChannel(game.id);
 
         if (game.isEmpty()) {
-            delete this.games[game.id];
+            this.removeGame(game);
 
             this.gameSocket.send('GAMECLOSED', { game: game.id });
         }
     }
 
+    onResync(socket) {
+        const game = this.findGameForUser(socket.user.username);
+        if (!game) {
+            return;
+        }
+
+        this.sentStates.get(game)?.delete(socket.user.username);
+        this.sendGameState(game);
+    }
+
     onGameMessage(socket, command, ...args) {
+        // Counted even when dropped, as the client counts every message it sends
+        this.handledMessages.set(socket, (this.handledMessages.get(socket) ?? 0) + 1);
+
         var game = this.findGameForUser(socket.user.username);
         if (!game) {
             return;
         }
 
         if (command !== 'leavegame' && !GameCommands.isCommand(command)) {
+            this.sendGameState(game, socket.user.username);
             return;
         }
 
@@ -501,6 +584,10 @@ class GameServer {
                 const result = game.commands[command](socket.user.username, ...args);
                 if (command === 'reportProblem' && result) {
                     this.requestProblemReport(game, result);
+                } else if (command === 'describeProblem' && result) {
+                    this.describeProblemReport(game, result);
+                } else if (command === 'cancelProblemReport' && result) {
+                    this.getPendingProblemReports(game).delete(result.reporter);
                 }
             }
 
@@ -512,7 +599,35 @@ class GameServer {
         });
     }
 
+    // A player's report is snapshotted when they open the report dialog, so it shows the game as
+    // it was when they saw the problem, but is only saved once they describe it.
     requestProblemReport(game, report) {
+        report.serverVersion = this.gameSocket.version;
+        if (report.source === 'report' && !report.description) {
+            this.getPendingProblemReports(game).set(report.reporter, report);
+            return;
+        }
+
+        this.gameSocket.send('REPORTPROBLEM', { gameId: game.id, report });
+    }
+
+    getPendingProblemReports(game) {
+        if (!this.pendingProblemReports.has(game)) {
+            this.pendingProblemReports.set(game, new Map());
+        }
+
+        return this.pendingProblemReports.get(game);
+    }
+
+    describeProblemReport(game, { reporter, description }) {
+        const pending = this.getPendingProblemReports(game);
+        const report = pending.get(reporter);
+        if (!report || !description) {
+            return;
+        }
+
+        pending.delete(reporter);
+        report.description = description;
         this.gameSocket.send('REPORTPROBLEM', { gameId: game.id, report });
     }
 

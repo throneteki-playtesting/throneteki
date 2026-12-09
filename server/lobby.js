@@ -577,7 +577,20 @@ class Lobby {
                     details.gameType = event.gameType;
 
                     if (event.useEventGameOptions && event.eventGameOptions) {
-                        Object.assign(details, event.eventGameOptions);
+                        const { spectators, gamePrivate, ...options } = event.eventGameOptions;
+                        Object.assign(details, options);
+                        // Events store these as false by default, so only true is treated as a
+                        // decision; false leaves it to the game's creator
+                        if (spectators === true) {
+                            details.allowSpectators = true;
+                        }
+                        if (gamePrivate === true) {
+                            details.gamePrivate = true;
+                        }
+                    }
+
+                    if (Array.isArray(event.validSpectators)) {
+                        details.allowSpectators = true;
                     }
                 }
 
@@ -876,6 +889,7 @@ class Lobby {
 
         if (!game.started) {
             delete this.games[game.id];
+            this.broadcastGameMessage('removegame', game);
         } else {
             this.router.closeGame(game);
         }
@@ -1155,26 +1169,19 @@ class Lobby {
                 continue;
             }
 
-            let syncGame = new PendingGame(new User(owner.user), game.instance, {
-                allowSpectators: game.allowSpectators,
-                name: game.name,
-                event: game.event
-            });
+            let syncGame = new PendingGame(new User(owner.user), game.instance, game);
             syncGame.id = game.id;
             syncGame.node = this.router.workers[nodeName];
             syncGame.createdAt = game.startedAt;
             syncGame.started = game.started;
-            syncGame.gameType = game.gameType;
-            syncGame.gameFormat = game.gameFormat;
-            syncGame.gameVariant = game.gameVariant;
             syncGame.password = game.password;
-            syncGame.restrictedList = game.restrictedList;
 
             for (let player of Object.values(game.players)) {
                 syncGame.players[player.name] = {
                     id: player.id,
                     name: player.name,
                     owner: game.owner === player.name,
+                    seatNo: player.seatNo,
                     faction: { cardData: { code: player.faction } },
                     agendas: player.agendas?.map((code) => ({ cardData: { code } })),
                     user: new User(player.user)

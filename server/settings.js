@@ -17,10 +17,10 @@ const defaultKeywordSettings = {
 
 const defaultSettings = {
     background: 'BG1',
-    cardSize: 'normal',
     promptDupes: false,
     hideInterrupts: true,
-    hideReactions: true
+    hideReactions: true,
+    keyboardShortcuts: true
 };
 
 function getUserWithDefaultsSet(user) {

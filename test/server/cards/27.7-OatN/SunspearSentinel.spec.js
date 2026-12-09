@@ -12,7 +12,7 @@ describe('Sunspear Sentinel', function () {
             this.player2.clickCard(this.attacker);
             this.player2.clickPrompt('Done');
             this.skipActionWindow();
-            this.player1.clickPrompt('Done');
+            this.player1.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 

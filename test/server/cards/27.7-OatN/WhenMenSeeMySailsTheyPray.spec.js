@@ -34,10 +34,9 @@ describe('When Men See My Sails, They Pray', function () {
         context.player1.clickCard(context.player1.findCardByName('House Maester', 'play area'));
         context.player1.clickPrompt('Done');
         context.skipActionWindow();
-        if (defend) {
-            context.player2.clickCard(context.player2.findCardByName('House Maester', 'play area'));
-        }
-        context.player2.clickPrompt('Done');
+        context.player2.declareDefenders(
+            defend ? [context.player2.findCardByName('House Maester', 'play area')] : []
+        );
         context.skipActionWindow();
     }
 

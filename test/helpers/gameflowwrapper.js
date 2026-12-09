@@ -50,7 +50,8 @@ class GameFlowWrapper {
             gameFormat: options.gameFormat,
             noTitleSetAside: true,
             maxPlayers: options.maxPlayers || numOfPlayers,
-            players
+            players,
+            ...options.gameDetails
         };
         this.game = new Game(details, {
             router: gameRouter,
@@ -205,29 +206,30 @@ class GameFlowWrapper {
         promptedPlayer.clickPrompt(buttonText);
     }
 
-    passChallengeBeginWindow(activePlayer) {
+    passChallengeBeginWindow() {
         let window = this.game.currentActionWindow;
-        while (
-            window?.windowName === 'challengeBegin' &&
-            window.currentPlayer !== activePlayer.player
-        ) {
+        while (window?.windowName === 'challengeBegin') {
             this.playerToPlayerWrapperIndex[window.currentPlayer.name].clickPrompt('Pass');
             window = this.game.currentActionWindow;
         }
     }
 
-    unopposedChallenge(player, type, participant) {
+    unopposedChallenge(player, type, participants) {
         var opponent = this.allPlayers.find((p) => p !== player);
 
-        this.passChallengeBeginWindow(player);
+        this.passChallengeBeginWindow();
         player.clickPrompt(type);
-        player.clickCard(participant, 'play area');
+        for (const participant of [participants].flat()) {
+            player.clickCard(participant, 'play area');
+        }
         player.clickPrompt('Done');
 
+        this.declareNoDefenders(opponent);
+    }
+
+    declareNoDefenders(defender) {
         this.skipActionWindow();
-
-        opponent.declareDefenders([]);
-
+        defender.clickPrompt("Don't defend");
         this.skipActionWindow();
     }
 

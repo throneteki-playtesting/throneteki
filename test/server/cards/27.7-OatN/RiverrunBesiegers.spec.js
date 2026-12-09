@@ -25,7 +25,7 @@ describe('Riverrun Besiegers', function () {
         context.player1.clickCard(context.bastard);
         context.player1.clickPrompt('Done');
         context.skipActionWindow();
-        context.player2.clickPrompt('Done');
+        context.player2.clickPrompt("Don't defend");
         context.skipActionWindow();
 
         if (thirdChallenge) {
@@ -33,7 +33,7 @@ describe('Riverrun Besiegers', function () {
             context.player1.clickCard(context.maester);
             context.player1.clickPrompt('Done');
             context.skipActionWindow();
-            context.player2.clickPrompt('Done');
+            context.player2.clickPrompt("Don't defend");
             context.skipActionWindow();
         }
 
@@ -48,7 +48,7 @@ describe('Riverrun Besiegers', function () {
             setup(this, {});
             this.player1.clickCard(this.roseroad);
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 
@@ -65,7 +65,7 @@ describe('Riverrun Besiegers', function () {
             setup(this, { frey: true });
             this.player1.clickCard(this.roseroad);
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 
@@ -82,7 +82,7 @@ describe('Riverrun Besiegers', function () {
             setup(this, { thirdChallenge: false });
             this.player1.clickCard(this.roseroad);
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 

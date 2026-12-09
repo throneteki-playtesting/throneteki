@@ -389,6 +389,11 @@ const Costs = {
      */
     payGold: function (amount) {
         return {
+            getGoldAmount: (context) => ({
+                player: context.player,
+                amount,
+                spendParams: { playingType: 'ability' }
+            }),
             canPay: function (context) {
                 return (
                     context.player.getSpendableGold({
@@ -407,6 +412,11 @@ const Costs = {
      */
     giveGold: function (amount, opponentFunc) {
         return {
+            getGoldAmount: (context) => ({
+                player: context.player,
+                amount,
+                spendParams: { playingType: 'ability' }
+            }),
             canPay: function (context) {
                 return (
                     context.player.getSpendableGold({
@@ -444,7 +454,7 @@ const Costs = {
                 let gold = payingPlayer.getSpendableGold({ playingType: playingType });
                 let max = Math.min(maxFunc(context), gold + reduction);
 
-                context.game.queueStep(new XValuePrompt(minFunc(context), max, context));
+                context.game.queueStep(new XValuePrompt(minFunc(context), max, context, result));
 
                 result.value = true;
                 result.resolved = true;
@@ -476,7 +486,7 @@ const Costs = {
             resolve: function (context, result = { resolved: false }) {
                 let max = Math.min(maxFunc(context), context.source.tokens.gold || 0);
 
-                context.game.queueStep(new XValuePrompt(minFunc(context), max, context));
+                context.game.queueStep(new XValuePrompt(minFunc(context), max, context, result));
 
                 result.value = true;
                 result.resolved = true;

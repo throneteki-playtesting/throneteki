@@ -8,6 +8,7 @@ import logger from '../log.js';
 import { wrapAsync } from '../util.js';
 import { writeFile } from 'fs/promises';
 import ServiceFactory from '../services/ServiceFactory.js';
+import { sanitizeHud } from '../hudSettings.js';
 import {
     accountTokenLimiter,
     loginIpLimiter,
@@ -271,7 +272,7 @@ function sanitizeSettings(settings) {
         result.promptDupes = !!settings.promptDupes;
     }
 
-    for (const key of ['hideInterrupts', 'hideReactions']) {
+    for (const key of ['hideInterrupts', 'hideReactions', 'keyboardShortcuts']) {
         if (Object.hasOwn(settings, key)) {
             result[key] = !!settings[key];
         }
@@ -282,17 +283,9 @@ function sanitizeSettings(settings) {
         result.background = background;
     }
 
-    let customBackgroundUrl = pickString(
-        settings.customBackgroundUrl,
-        /^[A-Za-z0-9_-]{1,64}\.(png|jpe?g|gif|webp)$/i
-    );
-    if (customBackgroundUrl) {
-        result.customBackgroundUrl = customBackgroundUrl;
-    }
-
-    let cardSize = pickString(settings.cardSize, /^[a-z-]{1,16}$/);
-    if (cardSize) {
-        result.cardSize = cardSize;
+    let hud = sanitizeHud(settings.hud);
+    if (hud) {
+        result.hud = hud;
     }
 
     return result;

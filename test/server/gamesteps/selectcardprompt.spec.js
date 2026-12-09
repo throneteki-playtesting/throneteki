@@ -690,4 +690,74 @@ describe('the SelectCardPrompt', function () {
             });
         });
     });
+
+    describe('whether a click fires the prompt', function () {
+        it('is set for a single card prompt', function () {
+            this.properties.numCards = 1;
+            this.prompt = new SelectCardPrompt(this.game, this.player, this.properties);
+
+            expect(this.prompt.activePrompt().selectFiresOnClick).toBe(true);
+        });
+
+        it('is not set for a single card prompt that selects through multiSelect', function () {
+            this.properties.numCards = 1;
+            this.properties.multiSelect = true;
+            this.prompt = new SelectCardPrompt(this.game, this.player, this.properties);
+
+            expect(this.prompt.activePrompt().selectFiresOnClick).toBe(false);
+        });
+
+        it('is not set for a prompt choosing exactly one card', function () {
+            this.properties.numCards = 1;
+            this.properties.mode = 'exactly';
+            this.prompt = new SelectCardPrompt(this.game, this.player, this.properties);
+
+            expect(this.prompt.activePrompt().selectFiresOnClick).toBe(false);
+        });
+
+        it('is not set for a multiple card prompt', function () {
+            this.properties.numCards = 2;
+            this.prompt = new SelectCardPrompt(this.game, this.player, this.properties);
+
+            expect(this.prompt.activePrompt().selectFiresOnClick).toBe(false);
+        });
+    });
+
+    describe('the done button', function () {
+        it('is marked as the done button', function () {
+            this.properties.numCards = 1;
+            this.prompt = new SelectCardPrompt(this.game, this.player, this.properties);
+
+            expect(this.prompt.getDoneButton()).toEqual(
+                expect.objectContaining({ arg: 'done', done: true })
+            );
+        });
+
+        it('is not marked as the done button when it cancels', function () {
+            this.properties.numCards = 1;
+            this.properties.cancelsWhenEmpty = true;
+            this.prompt = new SelectCardPrompt(this.game, this.player, this.properties);
+            this.prompt.selectedCards = [];
+
+            const button = this.prompt.getDoneButton();
+
+            expect(button.cancel).toBe(true);
+            expect(button.done).toBeUndefined();
+        });
+
+        it('uses the empty selection button properties only while nothing is selected', function () {
+            this.properties.numCards = 0;
+            this.properties.emptyDoneButton = () => ({ text: 'Skip', endsTurn: true });
+            this.prompt = new SelectCardPrompt(this.game, this.player, this.properties);
+
+            expect(this.prompt.getDoneButton()).toEqual(
+                expect.objectContaining({ text: 'Skip', endsTurn: true, arg: 'done', done: true })
+            );
+
+            this.prompt.selectedCards = [this.card];
+
+            expect(this.prompt.getDoneButton().text).toBe('Done');
+            expect(this.prompt.getDoneButton().endsTurn).toBeUndefined();
+        });
+    });
 });
