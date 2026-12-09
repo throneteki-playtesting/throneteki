@@ -26,7 +26,7 @@ describe('Areo Hotah', function () {
         this.player2.clickCard(this.opponentBastard);
         this.player2.clickPrompt('Done');
         this.skipActionWindow();
-        this.player1.clickPrompt('Done');
+        this.player1.clickPrompt("Don't defend");
         this.skipActionWindow();
         this.player1.clickCard(this.knight);
         this.player2.clickPrompt('Done');
@@ -43,7 +43,7 @@ describe('Areo Hotah', function () {
         this.player1.clickCard(this.areoHotah);
         this.player1.clickPrompt('Done');
         this.skipActionWindow();
-        this.player2.clickPrompt('Done');
+        this.player2.clickPrompt("Don't defend");
         this.skipActionWindow();
         this.player2.clickCard(this.opponentBastard);
         this.player1.clickPrompt('Done');

@@ -35,7 +35,7 @@ describe('Vengeance for Elia', function () {
         context.player2.clickCard(context.attacker);
         context.player2.clickPrompt('Done');
         context.skipActionWindow();
-        context.player1.clickPrompt('Done');
+        context.player1.clickPrompt("Don't defend");
         context.skipActionWindow();
         context.player1.clickCard(context[killed]);
     }

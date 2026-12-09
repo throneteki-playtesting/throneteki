@@ -19,9 +19,7 @@ describe('Marriage Pact', function () {
 
         this.player2.clickCard(this.hedgeKnight);
         this.player2.clickPrompt('Done');
-        this.skipActionWindow();
-        this.player1.clickPrompt('Done');
-        this.skipActionWindow();
+        this.declareNoDefenders(this.player1);
         this.player1.clickCard(this.tumblestoneKnight);
 
         expect(this.player2).isReadyToTakeAction();
@@ -36,7 +34,7 @@ describe('Marriage Pact', function () {
         expect(this.player2).not.toBeAbleToSelect(this.castleGuard);
         expect(this.player2).toBeAbleToSelect(this.winterfellSteward);
 
-        this.player2.clickPrompt('Done');
+        this.player2.clickPrompt("Don't defend");
         this.skipActionWindow();
 
         expect(this.player1).isReadyToTakeAction();
@@ -82,7 +80,7 @@ describe('Marriage Pact on your own character', function () {
 
         expect(this.game.currentChallenge.isAttacking(this.tumblestoneKnight)).toBe(true);
 
-        this.player2.clickPrompt('Done');
+        this.player2.clickPrompt("Don't defend");
         this.skipActionWindow();
 
         expect(this.player1).isReadyToTakeAction();
@@ -159,25 +157,23 @@ describe('Marriage Pact on your own Umber Loyalist', function () {
         this.player1.clickCard(this.umberLoyalist);
     });
 
-    it('sacrifices it again after each discard, until your hand is empty', function () {
-        for (const cards of [
-            [this.hedgeKnight, this.tumblestoneKnight],
-            [this.houseMaester, this.winterfellSteward],
-            [this.castleGuard]
-        ]) {
-            expect(this.player1).toHavePrompt('Select 2 cards to discard');
-            for (const card of cards) {
-                this.player1.clickCard(card);
-            }
-            this.player1.clickPrompt('Done');
-            if (cards.length === 2) {
-                this.player1.clickPrompt('Done');
-                expect(this.player1).toHavePrompt('Select a character');
-                this.player1.clickCard(this.umberLoyalist);
-            }
-        }
+    it('sacrifices it again after each discard, until you have fewer than 2 cards in hand', function () {
+        expect(this.player1).toHavePrompt('Select 2 cards to discard');
+        this.player1.clickCard(this.hedgeKnight);
+        this.player1.clickCard(this.tumblestoneKnight);
+        this.player1.clickPrompt('Done');
+        this.player1.clickPrompt('Done');
+        expect(this.player1).toHavePrompt('Select a character');
+        this.player1.clickCard(this.umberLoyalist);
 
-        expect(this.player1Object.hand).toHaveLength(0);
+        expect(this.player1).toHavePrompt('Select 2 cards to discard');
+        this.player1.clickCard(this.houseMaester);
+        this.player1.clickCard(this.winterfellSteward);
+        this.player1.clickPrompt('Done');
+        this.player1.clickPrompt('Done');
+
+        expect(this.castleGuard.location).toBe('hand');
+        expect(this.player1Object.hand).toHaveLength(1);
         expect(this.umberLoyalist.location).toBe('discard pile');
         expect(this.marriagePact.location).toBe('discard pile');
         expect(this.player2).isReadyToTakeAction();

@@ -3,7 +3,8 @@ import SimpleStep from './simplestep.js';
 import Challenge from '../challenge.js';
 import ChallengeFlow from './challenge/challengeflow.js';
 import ChallengeTypes from '../ChallengeTypes.js';
-import ChallengeActionWindow from './challenge/ChallengeActionWindow.js';
+import ActionWindow from './actionwindow.js';
+import ChallengeChoicePrompt from './challenge/ChallengeChoicePrompt.js';
 import { ChallengeTracker } from '../EventTrackers/index.js';
 
 class ChallengePhase extends Phase {
@@ -19,6 +20,7 @@ class ChallengePhase extends Phase {
 
     beginPhase() {
         this.remainingPlayers = this.game.getPlayersInFirstPlayerOrder();
+        this.windowOffered = false;
 
         for (let player of this.remainingPlayers) {
             player.resetChallengesPerformed();
@@ -26,18 +28,31 @@ class ChallengePhase extends Phase {
     }
 
     // A challenge abandoned before it was initiated (no attackers, or no opponent chosen) returns
-    // to choosing a challenge without offering the other players a new action window.
+    // to choosing a challenge without offering the other players a new action window. The window
+    // already offered for that choice stays closed.
     promptForChallenge({ actionWindow = true } = {}) {
         if (this.remainingPlayers.length === 0) {
             return true;
         }
 
         const currentPlayer = this.remainingPlayers[0];
-        const window = new ChallengeActionWindow(this.game, this, currentPlayer, {
-            otherPlayers: actionWindow
+        if (actionWindow) {
+            this.windowOffered = this.anyPlayerStopsAtWindow();
+            if (this.windowOffered) {
+                this.game.queueStep(
+                    new ActionWindow(this.game, 'Before challenge', 'challengeBegin')
+                );
+            }
+        }
+        const prompt = new ChallengeChoicePrompt(this.game, this, currentPlayer, {
+            allowActions: !this.windowOffered
         });
-        this.game.queueStep(window);
-        this.game.queueSimpleStep(() => this.resolveChoice(currentPlayer, window.choice));
+        this.game.queueStep(prompt);
+        this.game.queueSimpleStep(() => this.resolveChoice(currentPlayer, prompt.choice));
+    }
+
+    anyPlayerStopsAtWindow() {
+        return this.game.getPlayers().some((player) => player.promptedActionWindows.challengeBegin);
     }
 
     resolveChoice(player, choice) {

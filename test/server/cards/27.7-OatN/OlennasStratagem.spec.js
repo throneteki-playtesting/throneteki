@@ -23,7 +23,7 @@ describe("Olenna's Stratagem", function () {
         context.player1.clickCard(context.houseMaester);
         context.player1.clickPrompt('Done');
         context.skipActionWindow();
-        context.player2.clickPrompt('Done');
+        context.player2.clickPrompt("Don't defend");
         context.skipActionWindow();
     }
 

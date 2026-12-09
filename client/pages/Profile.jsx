@@ -1,108 +1,101 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Formik } from 'formik';
-import { Button } from '@heroui/react';
 import * as yup from 'yup';
-import AlertPanel from '../Components/Site/AlertPanel';
-import Panel from '../Components/Site/Panel';
-import GameBackgroundOption from '../Components/Profile/GameBackgroundOption';
-import { useSaveProfileMutation, useVerifyAuthenticationQuery } from '../redux/middleware/api';
-import ProfileMain from '../Components/Profile/ProfileMain';
-import ActionWindowOptions from '../Components/Profile/ActionWindowOptions';
-import GameSettings from '../Components/Profile/GameSettings';
-import BlankBg from '../assets/img/bgs/blank.webp';
-import Background1 from '../assets/img/bgs/background.webp';
-import Background2 from '../assets/img/bgs/background2.webp';
-import { setAuthTokens, setUser } from '../redux/reducers/auth';
 import { toast } from 'react-toastify';
-import CardSizeSettings from '../Components/Profile/CardSizeSettings';
+import Notice from '../Components/Site/Notice';
+import { useSaveProfileMutation, useVerifyAuthenticationQuery } from '../redux/middleware/api';
+import { avatarUpdated, setAuthTokens, setUser } from '../redux/reducers/auth';
+import { defaultActionWindows } from '../constants';
+import { DefaultBackground } from '../../shared/backgrounds';
+import { normalizeHud } from '../hud';
 import Page from './Page';
+import { keyboardShortcutsEnabled } from '../Components/GameBoard/keyboardShortcuts';
+import BannerNav from '../Components/Site/BannerNav';
+import Frame from '../Components/Site/Frame';
+import SaveBar from '../Components/Site/SaveBar';
+import {
+    getProfileSection,
+    ProfileSections,
+    sectionsWithFields
+} from '../Components/Profile/ProfileSections';
+import AccountSettings, { isEmailChanged } from '../Components/Profile/AccountSettings';
+import IntegrationSettings from '../Components/Profile/IntegrationSettings';
+import GameplaySettings from '../Components/Profile/GameplaySettings';
+import AppearanceSettings from '../Components/Profile/AppearanceSettings';
+import SessionsSettings from '../Components/Profile/SessionsSettings';
+import BlockListSettings from '../Components/Profile/BlockListSettings';
 
-const backgrounds = [
-    { name: 'none', label: 'None', imageUrl: BlankBg },
-    { name: 'BG1', label: 'Standard', imageUrl: Background1 },
-    { name: 'BG2', label: 'Winter', imageUrl: Background2 }
-];
-
-const defaultActionWindows = {
-    plot: false,
-    draw: false,
-    marshal: false,
-    challengeBegin: false,
-    attackersDeclared: true,
-    defendersDeclared: true,
-    dominance: false,
-    standing: false,
-    taxation: false
+const sectionComponents = {
+    account: AccountSettings,
+    integrations: IntegrationSettings,
+    gameplay: GameplaySettings,
+    appearance: AppearanceSettings,
+    sessions: SessionsSettings,
+    blocklist: BlockListSettings
 };
 
-const Profile = () => {
-    const dispatch = useDispatch();
-    const user = useSelector((state) => state.auth.user);
-    const [selectedBackground, setSelectedBackground] = useState(
-        user?.settings.background || 'BG1'
+const bannerItems = (dirtySections = [], errorSections = []) =>
+    ProfileSections.map((section) => ({
+        key: section.key,
+        label: section.label,
+        path: `/profile/${section.key}`,
+        mark: errorSections.includes(section.key)
+            ? 'Has errors'
+            : dirtySections.includes(section.key)
+              ? 'Unsaved changes'
+              : undefined
+    }));
+
+const changedFields = (values, initialValues) =>
+    Object.keys(values).filter(
+        (field) => JSON.stringify(values[field]) !== JSON.stringify(initialValues[field])
     );
 
-    const [saveProfile, { isLoading: isSaveLoading, error: saveError }] = useSaveProfileMutation();
+const Profile = ({ section }) => {
+    const dispatch = useDispatch();
+    const user = useSelector((state) => state.auth.user);
+    const formRef = useRef();
+    const activeSection = getProfileSection(section);
+
+    const [saveProfile, { isLoading: isSaveLoading }] = useSaveProfileMutation();
     // The user in the store comes from the login token, which can be out of date (e.g. after unsubscribing from an
     // email), so load the account as it is now before building the form
     const { data: currentUser, isFetching: isLoadingUser } = useVerifyAuthenticationQuery('', {
         skip: !user,
         refetchOnMountOrArgChange: true
     });
-    const emailUpdates = (currentUser ?? user)?.emailUpdates !== false;
-
-    useEffect(() => {
-        if (saveError) {
-            toast.error(
-                saveError.message || 'An error occured saving your profile. Please try again later.'
-            );
-        }
-    }, [saveError]);
-
-    useEffect(() => {
-        setSelectedBackground(user?.settings?.background || 'BG1');
-    }, [user?.settings?.background, user?.settings?.cardSize]);
 
     if (!user) {
         return (
-            <AlertPanel variant='error' message='You must be logged in to update your profile' />
+            <Notice kind='error' isBoxed className='mx-auto mt-10 max-w-xl'>
+                Log in to change your profile.
+            </Notice>
         );
     }
 
     if (isLoadingUser) {
-        return <p className='py-6 text-center'>Loading...</p>;
+        return <p className='py-6 text-center text-sm text-ink-dim'>Loading...</p>;
     }
 
+    const SectionComponent = sectionComponents[activeSection.key];
+
     const schema = yup.object({
-        // avatar: yup
-        //     .mixed()
-        //     .test(
-        //         'fileSize',
-        //         'Image must be less than 100KB in size',
-        //         (value) => !value || value.size <= 100 * 1024
-        //     )
-        //     .test(
-        //         'fileType',
-        //         'Unsupported image format',
-        //         (value) =>
-        //             !value ||
-        //             ['image/jpg', 'image/jpeg', 'image/gif', 'image/png'].includes(value.type)
-        //     ),
-        // username: yup
-        //     .string()
-        //     .required('You must specify a username')
-        //     .min(3, 'Your username must be at least 3 characters long')
-        //     .max(15, 'Your username cannot be more than 15 charcters')
-        //     .matches(
-        //         /^[A-Za-z0-9_-]+$/,
-        //         'Usernames must only use the characters a-z, 0-9, _ and -'
-        //     ),
         email: yup
             .string()
             .email('Please enter a valid email address')
             .required('You must specify an email address'),
-        currentPassword: yup.string(),
+        currentPassword: yup
+            .string()
+            .test(
+                'currentPasswordRequired',
+                'Enter your current password to change your email address or password',
+                function (value) {
+                    const { email, password } = this.parent;
+
+                    return !(password || isEmailChanged(email, user.email)) || !!value;
+                }
+            ),
         password: yup.string().min(6, 'Password must be at least 6 characters'),
         passwordAgain: yup
             .string()
@@ -113,26 +106,38 @@ const Profile = () => {
 
     const initialValues = {
         enableGravatar: !!user.enableGravatar,
-        emailUpdates,
+        emailUpdates: (currentUser ?? user)?.emailUpdates !== false,
         email: user.email,
         currentPassword: '',
         password: '',
         passwordAgain: '',
         actionWindows: user.promptedActionWindows || defaultActionWindows,
-        chooseOrder: !!settings.keywordSettings.chooseOrder,
-        chooseCards: !!settings.keywordSettings.chooseCards,
+        chooseOrder: !!settings.keywordSettings?.chooseOrder,
+        chooseCards: !!settings.keywordSettings?.chooseCards,
         promptDupes: !!settings.promptDupes,
         hideInterrupts: settings.hideInterrupts ?? true,
         hideReactions: settings.hideReactions ?? true,
-        cardSize: settings.cardSize || 'normal'
+        keyboardShortcuts: keyboardShortcutsEnabled(settings),
+        hud: normalizeHud(settings),
+        background:
+            !settings.background || (settings.background === 'custom' && !user.customBackground)
+                ? DefaultBackground
+                : settings.background
     };
 
     return (
         <Page>
             <Formik
+                innerRef={formRef}
                 initialValues={initialValues}
                 validationSchema={schema}
-                onSubmit={async (values) => {
+                onSubmit={async (values, { resetForm }) => {
+                    const saved = formRef.current.initialValues;
+                    const savedEmailUpdates = saved.emailUpdates;
+                    const avatarMayChange =
+                        values.enableGravatar !== saved.enableGravatar ||
+                        isEmailChanged(values.email, saved.email);
+
                     try {
                         const ret = await saveProfile({
                             username: user.username,
@@ -145,28 +150,41 @@ const Profile = () => {
                                 // Only sent when changed here, so saving a page loaded before
                                 // unsubscribing from an email doesn't turn emails back on
                                 emailUpdates:
-                                    values.emailUpdates !== emailUpdates
+                                    values.emailUpdates !== savedEmailUpdates
                                         ? values.emailUpdates
                                         : undefined,
                                 settings: {
                                     promptDupes: values.promptDupes,
                                     hideInterrupts: values.hideInterrupts,
                                     hideReactions: values.hideReactions,
+                                    keyboardShortcuts: values.keyboardShortcuts,
                                     keywordSettings: {
                                         chooseOrder: values.chooseOrder,
                                         chooseCards: values.chooseCards
                                     },
-                                    background: selectedBackground,
-                                    cardSize: values.cardSize
+                                    background: values.background,
+                                    hud: values.hud
                                 }
                             }
                         }).unwrap();
                         toast.success('Profile saved successfully');
 
                         dispatch(setUser(ret.data?.user ?? ret.user));
+                        if (avatarMayChange) {
+                            dispatch(avatarUpdated());
+                        }
                         if (ret.data?.token && ret.data?.refreshToken) {
                             dispatch(setAuthTokens(ret.data.token, ret.data.refreshToken));
                         }
+
+                        resetForm({
+                            values: {
+                                ...values,
+                                currentPassword: '',
+                                password: '',
+                                passwordAgain: ''
+                            }
+                        });
                     } catch (err) {
                         toast.error(
                             err.data?.message ||
@@ -176,38 +194,71 @@ const Profile = () => {
                     }
                 }}
             >
-                {(formProps) => (
-                    <form onSubmit={formProps.handleSubmit} className='flex flex-col gap-2'>
-                        <ProfileMain user={user} formProps={formProps} />
-                        <ActionWindowOptions formProps={formProps} />
-                        <GameSettings formProps={formProps} />
-                        <CardSizeSettings user={user} formProps={formProps} />
-                        <Panel title='Game Board Background'>
-                            <div className='grid sm:grid-cols-3 gap-2'>
-                                {backgrounds.map((background) => (
-                                    <GameBackgroundOption
-                                        imageUrl={background.imageUrl}
-                                        key={background.name}
-                                        label={background.label}
-                                        name={background.name}
-                                        onSelect={(background) => setSelectedBackground(background)}
-                                        selected={selectedBackground === background.name}
-                                    />
-                                ))}
+                {(formProps) => {
+                    const dirtySections = sectionsWithFields(
+                        changedFields(formProps.values, formProps.initialValues)
+                    );
+                    const errorSections =
+                        formProps.submitCount > 0
+                            ? sectionsWithFields(Object.keys(formProps.errors))
+                            : [];
+
+                    let status = 'No unsaved changes';
+                    let tone = 'quiet';
+                    if (errorSections.length > 0) {
+                        const names = ProfileSections.filter((s) => errorSections.includes(s.key))
+                            .map((s) => s.label)
+                            .join(', ');
+                        status = `Check the highlighted fields in ${names}`;
+                        tone = 'danger';
+                    } else if (formProps.dirty) {
+                        status = 'You have unsaved changes';
+                        tone = 'warning';
+                    }
+
+                    const bannerNav = (
+                        <BannerNav
+                            label='Profile sections'
+                            items={bannerItems(dirtySections, errorSections)}
+                            current={activeSection.key}
+                        />
+                    );
+
+                    if (activeSection.savesImmediately) {
+                        return (
+                            <div>
+                                {bannerNav}
+                                <Frame
+                                    title={activeSection.label}
+                                    description={activeSection.description}
+                                >
+                                    <SectionComponent user={user} />
+                                </Frame>
                             </div>
-                        </Panel>
-                        <div className='w-full sticky bottom-6 z-50 mt-2 flex justify-center'>
-                            <Button
-                                className='w-1/2'
-                                color='success'
-                                type='submit'
-                                isLoading={isSaveLoading}
+                        );
+                    }
+
+                    return (
+                        <form onSubmit={formProps.handleSubmit}>
+                            {bannerNav}
+                            <Frame
+                                title={activeSection.label}
+                                description={activeSection.description}
+                                footer={
+                                    <SaveBar
+                                        status={status}
+                                        tone={tone}
+                                        isDirty={formProps.dirty}
+                                        isSaving={isSaveLoading}
+                                        onDiscard={() => formProps.resetForm()}
+                                    />
+                                }
                             >
-                                Save
-                            </Button>
-                        </div>
-                    </form>
-                )}
+                                <SectionComponent user={user} formProps={formProps} />
+                            </Frame>
+                        </form>
+                    );
+                }}
             </Formik>
         </Page>
     );

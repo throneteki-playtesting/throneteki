@@ -8,29 +8,36 @@ import Lobby from './pages/Lobby';
 import Decks from './pages/Decks';
 import HowToPlay from './pages/HowToPlay';
 import About from './pages/About';
-import Security from './pages/Security';
 import Activation from './pages/Activation';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import UserAdmin from './pages/UserAdmin';
 import Profile from './pages/Profile';
+import { isProfileSection } from './Components/Profile/ProfileSections';
 import NewsAdmin from './pages/NewsAdmin';
 import AddDeck from './Components/Decks/AddDeck';
 import EditDeck from './Components/Decks/EditDeck';
 import GameLobby from './Components/Games/GameLobby';
 import GameBoard from './Components/GameBoard/GameBoard';
-import BlockList from './pages/BlockList';
+import Redirect from './Components/Site/Redirect';
 import NodesAdmin from './pages/NodesAdmin';
 import MotdAdmin from './pages/MotdAdmin';
+import BannersAdmin from './pages/BannersAdmin';
+import ProblemReportsAdmin from './pages/ProblemReportsAdmin';
 import Privacy from './pages/Privacy';
 import Patreon from './pages/Patreon';
+import ThronesDb from './pages/ThronesDb';
+import ThronesDbDecks from './pages/ThronesDbDecks';
 import BanlistAdmin from './pages/BanlistAdmin';
 import EventsAdmin from './pages/EventsAdmin';
-import DraftingTable from './Components/Drafting/DraftingTable';
 import EventEditor from './pages/EventsAdmin/EventEditor';
 import Stats from './pages/Stats';
 import Unsubscribe from './pages/Unsubscribe';
 import Wrapped from './pages/Wrapped';
+import LoadingSpinner from './Components/Site/LoadingSpinner';
+import { isMockMode } from './dev/mockData';
+
+const MockBoard = import.meta.env.DEV ? React.lazy(() => import('./dev/MockBoard')) : null;
 
 const routes = [
     { path: '/', action: () => <Lobby key='lobby' /> },
@@ -41,9 +48,10 @@ const routes = [
             <Activation key='activation' id={context.params.id} token={context.params.token} />
         )
     },
-    { path: '/blocklist', action: () => <BlockList key='blocklist' /> },
+    { path: '/blocklist', action: () => <Redirect key='blocklist' to='/profile/blocklist' /> },
     { path: '/decks', action: () => <Decks key='decks' /> },
     { path: '/decks/new', action: () => <AddDeck key='adddecks' /> },
+    { path: '/decks/thronesdb', action: () => <ThronesDbDecks key='thronesdbdecks' /> },
     {
         path: '/decks/edit/:id([a-f\\d]{24}|\\d+)',
         action: (context) => <EditDeck key='editdeck' deckId={context.params.id} />
@@ -56,18 +64,28 @@ const routes = [
     {
         path: '/play',
         action: (context) => {
-            if (context.currentGame && context.currentGame.started) {
-                if (context.currentGame.tableType === 'drafting-session') {
-                    return <DraftingTable key='drafting-table' />;
-                }
+            if (import.meta.env.DEV && isMockMode('2')) {
+                return (
+                    <React.Suspense key='mockboard' fallback={<LoadingSpinner />}>
+                        <MockBoard />
+                    </React.Suspense>
+                );
+            }
 
+            if (context.currentGame && context.currentGame.started) {
                 return <GameBoard key='gameboard' />;
             }
 
             return <GameLobby key='gamelobby' gameId={context.params.gameId} />;
         }
     },
-    { path: '/profile', action: () => <Profile key='profile' /> },
+    {
+        path: '/profile/:section?',
+        action: (context) =>
+            (!context.params.section || isProfileSection(context.params.section)) && (
+                <Profile key='profile' section={context.params.section} />
+            )
+    },
     { path: '/register', action: () => <Register key='register' /> },
     {
         path: '/reset-password',
@@ -79,7 +97,7 @@ const routes = [
             />
         )
     },
-    { path: '/security', action: () => <Security key='security' /> },
+    { path: '/security', action: () => <Redirect key='security' to='/profile/sessions' /> },
     { path: '/stats', action: () => <Stats key='stats' /> },
     {
         path: '/unsubscribe',
@@ -93,13 +111,24 @@ const routes = [
     },
     { path: '/users', action: () => <UserAdmin key='useradmin' />, permission: 'canManageUsers' },
     { path: '/nodes', action: () => <NodesAdmin key='nodesadmin' />, permission: 'canManageNodes' },
+    {
+        path: '/admin/problem-reports',
+        action: () => <ProblemReportsAdmin key='problemreports' />,
+        permission: 'canManageProblemReports'
+    },
     { path: '/privacy', action: () => <Privacy key='privacy' /> },
     {
         path: '/admin/motd',
         action: () => <MotdAdmin key='motdadmin' />,
         permission: 'canManageMotd'
     },
+    {
+        path: '/admin/banners',
+        action: () => <BannersAdmin key='bannersadmin' />,
+        permission: 'canManageBanners'
+    },
     { path: '/patreon', action: (context) => <Patreon code={context.params.code} /> },
+    { path: '/thronesdb', action: () => <ThronesDb key='thronesdb' /> },
     {
         path: '/banlist',
         action: () => <BanlistAdmin key='banlist' permission='canManageBanlist' />

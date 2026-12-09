@@ -50,7 +50,7 @@ describe('Prince of Dorne', function () {
             this.player1.clickCard(this.doranMartell);
             this.player1.clickPrompt('Done');
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 
@@ -82,7 +82,7 @@ describe('Prince of Dorne', function () {
             this.player2.clickCard(this.attacker);
             this.player2.clickPrompt('Done');
             this.skipActionWindow();
-            this.player1.clickPrompt('Done');
+            this.player1.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 

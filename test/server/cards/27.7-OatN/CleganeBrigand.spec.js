@@ -20,7 +20,7 @@ describe('Clegane Brigand', function () {
         context.player1.clickCard(context.cleganeBrigand);
         context.player1.clickPrompt('Done');
         context.skipActionWindow();
-        context.player2.clickPrompt('Done');
+        context.player2.clickPrompt("Don't defend");
         context.skipActionWindow();
         context.player2.clickCard(context.knight);
     }

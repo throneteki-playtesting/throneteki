@@ -19,7 +19,7 @@ describe('A Necessary Sacrifice', function () {
         context.player2.clickCard(context.opponentBastard);
         context.player2.clickPrompt('Done');
         context.skipActionWindow();
-        context.player1.clickPrompt('Done');
+        context.player1.clickPrompt("Don't defend");
         context.skipActionWindow();
     }
 

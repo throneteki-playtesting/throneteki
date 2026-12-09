@@ -28,12 +28,25 @@ class MarshalingActionWindow extends ActionWindow {
         if (player === this.marshalingPlayer) {
             return {
                 menuTitle: 'Marshal your cards',
-                buttons: [{ text: 'Done' }],
-                promptTitle: this.title
+                buttons: [{ text: 'Done', endsTurn: true }],
+                promptTitle: 'Your turn to marshal'
             };
         }
 
-        return super.activePrompt();
+        return {
+            ...super.activePrompt(),
+            promptTitle: `${this.marshalingPlayer.name} is marshaling`
+        };
+    }
+
+    onMenuCommand(player, arg) {
+        const endsMarshaling = player === this.marshalingPlayer && player === this.currentPlayer;
+        const handled = super.onMenuCommand(player, arg);
+        if (handled && endsMarshaling) {
+            this.game.addMessage('{0} has finished marshaling', player);
+        }
+
+        return handled;
     }
 
     markActionAsTaken(player) {

@@ -5,10 +5,9 @@ class WritInInk extends DrawCard {
     // Writ in Ink (27523)
     // Action: During an [intrigue] challenge, choose a House Harlaw character you control with a
     // [military] icon and have it participate in the challenge on your side.
-    setupCardAbilities(ability) {
+    setupCardAbilities() {
         this.action({
             title: 'Add to challenge',
-            cost: ability.costs.playEvent(),
             condition: (context) => context.game.isDuringChallenge({ challengeType: 'intrigue' }),
             target: {
                 cardCondition: (card, context) =>

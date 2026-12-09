@@ -33,7 +33,7 @@ describe('Galazza Galare', function () {
         this.player1.clickCard(this.bastard);
         this.player1.clickPrompt('Done');
         this.skipActionWindow();
-        this.player2.clickPrompt('Done');
+        this.player2.clickPrompt("Don't defend");
         this.skipActionWindow();
         this.player2.clickCard(this.knight);
         const powerAfterChallenge = this.player1Object.faction.power;
@@ -52,7 +52,7 @@ describe('Galazza Galare', function () {
         this.player2.clickCard(this.knight);
         this.player2.clickPrompt('Done');
         this.skipActionWindow();
-        this.player1.clickPrompt('Done');
+        this.player1.clickPrompt("Don't defend");
         this.skipActionWindow();
         this.player1.clickCard(this.bastard);
         this.player2.clickPrompt('Done');
@@ -68,7 +68,7 @@ describe('Galazza Galare', function () {
         this.player1.clickCard(this.galazzaGalare);
         this.player1.clickPrompt('Done');
         this.skipActionWindow();
-        this.player2.clickPrompt('Done');
+        this.player2.clickPrompt("Don't defend");
         this.skipActionWindow();
         const powerAfterChallenge = this.player1Object.faction.power;
         this.player1.clickPrompt('Done');

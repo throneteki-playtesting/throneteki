@@ -63,10 +63,17 @@ class Server {
         app.use(bodyParser.json());
         app.use(bodyParser.urlencoded({ extended: false }));
 
+        app.get('/health', (req, res) => {
+            res.set('Cache-Control', 'no-store').send('OK');
+        });
+
         await ApiInit(app, options);
 
         app.use(express.static(__dirname + '/../public'));
-        app.use(express.static(__dirname + '/../dist'));
+        // In development Vite serves the client, so a dist folder left by a local build must not shadow it
+        if (!this.isDeveloping) {
+            app.use(express.static(__dirname + '/../dist'));
+        }
 
         // Define error middleware last
         app.use(function (err, req, res, next) {

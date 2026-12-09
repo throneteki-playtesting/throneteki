@@ -18,7 +18,7 @@ import SacrificeCard from './GameActions/SacrificeCard.js';
 import MoveCardEventGenerator from './GameActions/MoveCardEventGenerator.js';
 import PutIntoPlay from './GameActions/PutIntoPlay.js';
 import RecyclePlots from './GameActions/RecyclePlots.js';
-import ChessClock from './ChessClock.js';
+import Clock from './Clock.js';
 import { DrawPhaseCards, Flags, SetupGold } from './Constants/index.js';
 
 // A card being played may still be facedown (under a Fool), where its title is hidden from other
@@ -84,10 +84,15 @@ class Player extends Spectator {
         this.bonusesFromRivals = new Set();
         this.showDeck = false;
         this.shuffleArray = shuffle;
+        this.deckShuffles = 0;
         this.role = user.role;
         this.flags = new ReferenceCountedSetProperty();
         if (game.useChessClocks) {
-            this.chessClock = new ChessClock(this, game.chessClockTimeLimit, game.chessClockDelay);
+            this.chessClock = new Clock({
+                minutes: game.chessClockTimeLimit,
+                delaySeconds: game.chessClockDelay,
+                onExpired: () => game.resolveClockExpiry(() => game.chessClockExpired(this))
+            });
         }
 
         this.mustShowPlotSelection = [];
@@ -335,6 +340,7 @@ class Player extends Spectator {
 
     shuffleDrawDeck() {
         this.drawDeck = this.shuffleArray(this.drawDeck);
+        this.deckShuffles++;
     }
 
     discardFromDraw(number, callback = () => true, options = {}) {
@@ -628,7 +634,13 @@ class Player extends Spectator {
             return false;
         }
 
-        if (!options.isEffectExpiration && !this.canPlay(card, playingType)) {
+        // Marshaling a duplicate is not subject to restrictions on marshaling or putting cards into
+        // play (ThronesDB FAQ 1.2).
+        if (
+            playingType !== 'marshalDuplicate' &&
+            !options.isEffectExpiration &&
+            !this.canPlay(card, playingType)
+        ) {
             return false;
         }
 
@@ -1266,22 +1278,20 @@ class Player extends Spectator {
     }
 
     getCardSelectionState(card) {
-        return this.promptState.getCardSelectionState(card);
+        return this.promptState.getCardSelectionState(card, this);
     }
 
     cancelPrompt() {
         this.promptState.cancelPrompt();
     }
 
+    isStalePrompt(promptId) {
+        return typeof promptId === 'string' && promptId !== this.promptState.promptId;
+    }
+
     setIsActivePrompt(isActivePrompt) {
         this.promptState.setIsActive(isActivePrompt);
-        if (this.chessClock) {
-            if (this.promptState.isActivePrompt) {
-                this.chessClock.start();
-            } else {
-                this.chessClock.stop();
-            }
-        }
+        this.chessClock?.setActive(isActivePrompt);
     }
 
     getGameElementType() {
@@ -1311,15 +1321,7 @@ class Player extends Spectator {
     }
 
     addSecondsToClock(seconds) {
-        if (this.chessClock && seconds) {
-            this.chessClock.modify(seconds);
-        }
-    }
-
-    togglePauseChessClock() {
-        if (this.chessClock) {
-            this.chessClock.togglePause();
-        }
+        return this.chessClock?.addSeconds(seconds) ?? false;
     }
 
     getState(activePlayer) {
@@ -1351,7 +1353,6 @@ class Player extends Spectator {
         return {
             id: this.id,
             name: this.name,
-            cardSize: this.cardSize,
             promptDupes: this.promptDupes,
             promptedActionWindows: this.promptedActionWindows,
             hideInterrupts: this.hideInterrupts,
@@ -1361,6 +1362,8 @@ class Player extends Spectator {
             isPlaying: this.isPlaying(),
             left: this.left,
             eliminated: !!this.eliminated,
+            eliminatedReason: this.eliminatedReason,
+            standing: this.standing,
             disconnected: this.game.isDisconnected(this),
             longDisconnected: this.game.isLongDisconnected(this),
             canSafelyLeave: this.game.canSafelyLeave(this),
@@ -1387,6 +1390,7 @@ class Player extends Spectator {
             faction: this.faction.getSummary(activePlayer),
             firstPlayer: this.firstPlayer,
             numDrawCards: this.drawDeck.length,
+            deckShuffles: this.deckShuffles,
             numPlotCards: this.plotDeck.length,
             phase: this.game.currentPhase,
             selectedPlot: this.selectedPlot

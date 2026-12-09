@@ -1,4 +1,5 @@
 import Settings from '../settings.js';
+import { DefaultBackground } from '../../shared/backgrounds.js';
 
 class User {
     constructor(userData) {
@@ -137,6 +138,14 @@ class User {
         this.userData.patreon = value;
     }
 
+    get thronesDb() {
+        return this.userData.thronesDb;
+    }
+
+    set thronesDb(value) {
+        this.userData.thronesDb = value;
+    }
+
     block(otherUser) {
         this.userData.blockList = this.userData.blockList || [];
         this.userData.blockList.push(otherUser.username.toLowerCase());
@@ -150,6 +159,16 @@ class User {
         let user = Object.assign({}, this.userData);
 
         delete user.password;
+        delete user.thronesDb;
+        delete user.patreon;
+        delete user.activationTokenHash;
+        delete user.resetTokenHash;
+        user.tokens = (user.tokens || []).map(({ _id, ip, exp, lastUsed }) => ({
+            _id,
+            ip,
+            exp,
+            lastUsed
+        }));
 
         user = Settings.getUserWithDefaultsSet(user);
 
@@ -166,12 +185,21 @@ class User {
             permissions: this.userData.permissions,
             verified: this.userData.verified,
             enableGravatar: this.userData.enableGravatar,
-            emailUpdates: this.userData.emailUpdates !== false
+            emailUpdates: this.userData.emailUpdates !== false,
+            customBackground: this.userData.customBackground || null
         };
 
         user = Settings.getUserWithDefaultsSet(user);
 
         return user;
+    }
+
+    setCustomBackground(token) {
+        this.userData.customBackground = token || undefined;
+
+        if (!token && this.userData.settings?.background === 'custom') {
+            this.userData.settings = { ...this.userData.settings, background: DefaultBackground };
+        }
     }
 
     getShortSummary() {

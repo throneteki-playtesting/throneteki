@@ -200,6 +200,11 @@ class GameRouter extends EventEmitter {
             worker.disconnected = false;
         }
 
+        if (!worker && message.command !== 'HELLO') {
+            logger.info(`Message from unknown worker ${identity}, asking it to say hello`);
+            this.sendCommand(identity, 'LOBBYHELLO');
+        }
+
         switch (message.command) {
             case 'HELLO':
                 this.emit('onWorkerStarted', identity);
@@ -266,26 +271,25 @@ class GameRouter extends EventEmitter {
                     break;
                 }
 
-                this.problemReportService
-                    .create(message.arg.report)
-                    .then(() =>
-                        this.sendCommand(identity, 'PROBLEMREPORTSAVED', {
-                            gameId: message.arg.gameId,
-                            reportId: message.arg.report.id
-                        })
-                    )
-                    .catch((error) => {
-                        logger.error('Unable to save problem report %s', error);
-                        this.sendCommand(identity, 'PROBLEMREPORTFAILED', {
-                            gameId: message.arg.gameId
-                        });
-                    });
+                this.saveProblemReport(identity, message.arg);
                 break;
         }
 
         if (worker) {
             worker.lastMessage = Date.now();
         }
+    }
+
+    saveProblemReport(identity, { gameId, report }) {
+        this.problemReportService
+            .create(report)
+            .then(() => {
+                this.sendCommand(identity, 'PROBLEMREPORTSAVED', { gameId, reportId: report.id });
+            })
+            .catch((error) => {
+                logger.error('Unable to save problem report %s', error);
+                this.sendCommand(identity, 'PROBLEMREPORTFAILED', { gameId });
+            });
     }
 
     // Internal methods
@@ -317,15 +321,22 @@ class GameRouter extends EventEmitter {
     checkTimeouts() {
         var currentTime = Date.now();
         const pingTimeout = 1 * 60 * 1000;
+        const disconnectedTimeout = 2 * 60 * 1000;
 
         for (const worker of Object.values(this.workers)) {
             if (worker.disconnected) {
+                if (currentTime - worker.disconnectedAt > disconnectedTimeout) {
+                    logger.info('removing worker %s after being disconnected', worker.identity);
+                    delete this.workers[worker.identity];
+                }
+
                 continue;
             }
 
             if (worker.pingSent && currentTime - worker.pingSent > pingTimeout) {
                 logger.info('worker %s timed out', worker.identity);
                 worker.disconnected = true;
+                worker.disconnectedAt = currentTime;
                 this.emit('onWorkerTimedOut', worker.identity);
             } else if (!worker.pingSent) {
                 if (currentTime - worker.lastMessage > pingTimeout) {

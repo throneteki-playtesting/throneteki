@@ -1,5 +1,3 @@
-/* global window */
-
 import { io } from 'socket.io-client';
 import {
     lobbyConnected,
@@ -28,6 +26,7 @@ import {
     sendLeaveGameMessage,
     sendStartGameMessage,
     receiveGameError,
+    pendingActionTimedOut,
     sendChatMessage,
     sendClearUserSessions,
     sendGetNodeStausMessage,
@@ -44,7 +43,8 @@ import {
 } from '../reducers/lobby';
 import { receiveNodeStatus } from '../reducers/admin';
 import { setAuthTokens } from '../reducers/auth';
-import { startGameConnecting } from '../reducers/game';
+import { reconnectGameNow, startGameConnecting } from '../reducers/game';
+import { createSocketAuth } from '../refreshAuthToken';
 
 const LobbyMessage = Object.freeze({
     ClearGameState: 'cleargamestate',
@@ -90,8 +90,23 @@ const LobbyEvent = Object.freeze({
     Error: 'error'
 });
 
+const answerTimeout = 15000;
+
 const lobbyMiddleware = (store) => {
     let socket;
+    let answerTimer;
+
+    const watchForAnswer = () => {
+        clearTimeout(answerTimer);
+        const pending = store.getState().lobby.pendingAction;
+        if (pending) {
+            answerTimer = setTimeout(() => {
+                if (store.getState().lobby.pendingAction === pending) {
+                    store.dispatch(pendingActionTimedOut());
+                }
+            }, answerTimeout);
+        }
+    };
 
     return (next) => (action) => {
         const isConnectionEstablished = socket && store.getState().lobby.connected;
@@ -103,11 +118,16 @@ const lobbyMiddleware = (store) => {
                 socket = null;
             }
 
+            const sendAuth = createSocketAuth(store);
+            let sentToken;
+
             socket = io(window.location.origin, {
                 reconnectionDelayMax: 10000,
-                auth: {
-                    token: store.getState().auth.token
-                },
+                auth: (send) =>
+                    sendAuth((auth) => {
+                        sentToken = auth.token;
+                        send(auth);
+                    }),
                 query: {
                     version: import.meta.env.VITE_VERSION || 'Local build'
                 }
@@ -115,6 +135,12 @@ const lobbyMiddleware = (store) => {
 
             socket.on(LobbyEvent.Connected, () => {
                 dispatch(lobbyConnected());
+
+                // The token can be renewed while connecting, when there is no connection to send it on
+                const { token } = store.getState().auth;
+                if (token && token !== sentToken) {
+                    socket.emit(LobbyMessage.Authenticate, token);
+                }
             });
 
             socket.on(LobbyEvent.Disconnected, () => {
@@ -231,11 +257,23 @@ const lobbyMiddleware = (store) => {
 
                 dispatch(setAuthTokens(details.authToken, state.auth.refreshToken));
 
-                if (state.game.connected && state.game.gameId !== details.gameId) {
-                    //dispatch(closeGameSocket());
+                // The lobby hands a player's game off again whenever it authenticates them
+                const { game } = state;
+                const sameGame =
+                    game.gameId === details.gameId &&
+                    game.node === details.name &&
+                    game.host === url;
+                if (sameGame && game.connected) {
+                    return;
+                }
+                if (sameGame && game.lost) {
+                    if (!game.lost.trying) {
+                        dispatch(reconnectGameNow());
+                    }
+                    return;
                 }
 
-                dispatch(startGameConnecting(url, details.name));
+                dispatch(startGameConnecting(url, details.name, details.gameId));
             });
         }
 
@@ -277,7 +315,11 @@ const lobbyMiddleware = (store) => {
             socket.emit(LobbyMessage.LobbyChat, action.payload);
         }
 
+        const pendingBefore = store.getState().lobby.pendingAction;
         next(action);
+        if (store.getState().lobby.pendingAction !== pendingBefore) {
+            watchForAnswer();
+        }
     };
 };
 

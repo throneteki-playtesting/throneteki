@@ -21,7 +21,7 @@ describe("Streets of King's Landing", function () {
         this.player1.clickCard(this.player1.findCardByName('House Maester', 'play area'));
         this.player1.clickPrompt('Done');
         this.skipActionWindow();
-        this.player2.clickPrompt('Done');
+        this.player2.clickPrompt("Don't defend");
         this.skipActionWindow();
     });
 

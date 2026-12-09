@@ -30,7 +30,7 @@ describe('Knight of the Seven', function () {
             this.player1.clickCard(this.knightOfTheSeven);
             this.player1.clickPrompt('Done');
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
         });
 
@@ -54,7 +54,7 @@ describe('Knight of the Seven', function () {
             this.player1.clickCard(this.knightOfTheSeven);
             this.player1.clickPrompt('Done');
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
             this.player2.clickCard(this.tumblestoneKnight);
         });
@@ -73,7 +73,7 @@ describe('Knight of the Seven', function () {
             this.player1.clickCard(this.bastard);
             this.player1.clickPrompt('Done');
             this.skipActionWindow();
-            this.player2.clickPrompt('Done');
+            this.player2.clickPrompt("Don't defend");
             this.skipActionWindow();
             this.player2.clickCard(this.tumblestoneKnight);
         });
